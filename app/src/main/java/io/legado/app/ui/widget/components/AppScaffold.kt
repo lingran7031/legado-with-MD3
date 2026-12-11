@@ -19,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
@@ -60,6 +61,9 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop as rememberMiuixLayerBac
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.FabPosition as MiuixFabPosition
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+
+/** Opaque canvas color for effects that can blend directly into a solid page. */
+internal val LocalScaffoldBackgroundColor = staticCompositionLocalOf { Color.Unspecified }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,11 +133,8 @@ fun AppScaffold(
     val miuixGlassMenus = miuixEngine && themeSettings.useHyperOs4Components &&
         ThemeResolver.isBlurSupported()
     val miuixBackdrop = if (nativeSamplingSupported && (miuixBarBlur || miuixGlassMenus)) {
-        rememberMiuixLayerBackdrop {
-            // The scaffold surface sits outside this recording. Match its visible base color.
-            drawRect(miuixSurfaceColor)
-            drawContent()
-        }
+        // The scaffold surface sits outside this recording. Match its visible base color.
+        rememberMiuixLayerBackdrop(backgroundColor = miuixSurfaceColor)
     } else null
     val mochiTopBarGlassEnabled = composeEngine == ComposeEngine.Mochi &&
         nativeSamplingSupported && topBar != null && themeSettings.mochiTopBarLiquidGlass
@@ -193,6 +194,11 @@ fun AppScaffold(
         LocalMochiBackdrop provides mochiBackdrop,
         LocalMochiScrollBlurProgress provides mochiScrollProgress,
         LocalAppGlassOverlay provides glassOverlay,
+        LocalScaffoldBackgroundColor provides when {
+            hasImageBg -> Color.Unspecified
+            miuixEngine -> miuixContainerColor
+            else -> containerColor
+        },
     ) {
         when (composeEngine) {
             ComposeEngine.Miuix -> {

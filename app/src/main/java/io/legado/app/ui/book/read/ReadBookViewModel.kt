@@ -266,9 +266,9 @@ class ReadBookViewModel(
             override val pendingTarget: PendingBookmarkTarget?
                 get() = _uiState.value.pendingBookmarkTarget
 
-            override fun jumpToChapter(chapterIndex: Int, chapterPos: Int) {
+            override fun jumpToChapter(chapterIndex: Int, chapterPos: Int, fromInternalLink: Boolean) {
                 onIntent(ReadBookIntent.DismissSheet)
-                onIntent(ReadBookIntent.OpenChapterResult(chapterIndex, chapterPos))
+                onIntent(ReadBookIntent.OpenChapterResult(chapterIndex, chapterPos, fromInternalLink))
             }
 
             override fun setPendingTarget(pending: PendingBookmarkTarget?) {
@@ -884,7 +884,7 @@ class ReadBookViewModel(
             }
 
             is ReadBookIntent.RestoreLastBookProgress -> {
-                ReadBook.restoreLastBookProgress()
+                ReadBook.restoreLastBookProgress(intent.fromCapsule)
                 _uiState.update {
                     syncFromReadBook(it).copy(activeDialog = null)
                 }
@@ -892,7 +892,7 @@ class ReadBookViewModel(
             }
 
             is ReadBookIntent.KeepCurrentBookProgress -> {
-                ReadBook.discardReadingAnchor()
+                ReadBook.discardReadingAnchor(intent.fromCapsule)
                 _uiState.update {
                     syncFromReadBook(it).copy(activeDialog = null)
                 }
@@ -967,8 +967,8 @@ class ReadBookViewModel(
             is ReadBookIntent.ChangeSource -> changeTo(intent.book, intent.toc)
             is ReadBookIntent.AddSourceAsNewBook -> addToBookshelf(intent.book, intent.toc)
             is ReadBookIntent.OpenChapterResult -> {
-                ReadBook.saveReadingAnchorBeforeChapterJump(intent.index, intent.chapterPos)
-                openChapter(intent.index, intent.chapterPos)
+                if (!intent.fromInternalLink) ReadBook.saveReadingAnchorBeforeChapterJump(intent.index, intent.chapterPos)
+                ReadBook.openChapter(intent.index, intent.chapterPos, fromInternalLink = intent.fromInternalLink)
             }
             is ReadBookIntent.SourceEditResult -> {
                 upBookSource()
@@ -1571,7 +1571,9 @@ class ReadBookViewModel(
             is ReadBookIntent.TextActionSearchContent -> {
                 _uiState.update { it.copy(searchContentQuery = intent.text) }
                 ReadBook.book?.bookUrl?.let { bookUrl ->
-                    _effects.tryEmit(ReadBookEffect.OpenSearch(intent.text, bookUrl))
+                    _effects.tryEmit(
+                        ReadBookEffect.OpenSearch(intent.text, bookUrl, autoFocus = false)
+                    )
                 }
             }
 
@@ -2364,7 +2366,7 @@ class ReadBookViewModel(
         execute {
             bookRepository.getChapter(book.bookUrl, chapterIndex)
                 ?.let { chapter ->
-                    BookHelp.saveText(book, chapter, content)
+                    BookHelp.saveEditedText(book, chapter, content)
                     ReadBook.loadContent(chapterIndex, resetPageOffset = false)
                 }
         }
@@ -2379,7 +2381,7 @@ class ReadBookViewModel(
             content.toStringArray().forEach {
                 stringBuilder.insert(0, it)
             }
-            BookHelp.saveText(book, chapter, stringBuilder.toString())
+            BookHelp.saveEditedText(book, chapter, stringBuilder.toString())
             ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
         }
     }
